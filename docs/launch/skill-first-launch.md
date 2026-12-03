@@ -56,7 +56,8 @@ Release (Main):
 
 - [ ] Merge, tag `vX.Y.Z`, publish to PyPI via the trusted-publishing workflow.
 - [ ] Confirm `uvx --from specadia specadia-contract verify --help` works on the *published* wheel.
-- [ ] Publish the ClawHub listing and re-test `clawhub` install on a clean machine.
+- [ ] Publish the skill folder with `clawhub skill publish skills/specadia-plan`, then re-test
+      `openclaw skills install` on a clean machine.
 - [ ] Only then move the ClawHub row into the README install table.
 
 ## Feedback checklist (what to ask early users)

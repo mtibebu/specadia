@@ -20,10 +20,5 @@
     "skills": [
       "./skills"
     ]
-  },
-  "clawhub": {
-    "skills": [
-      "./skills/specadia-plan"
-    ]
   }
 }

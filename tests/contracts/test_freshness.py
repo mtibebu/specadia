@@ -3,7 +3,9 @@
 The gate reads ``contract-manifest.json`` written by ``specadia-contract
 generate`` and re-hashes every recorded source and contract. These tests pin
 the classification and exit codes that CI pipelines consume, plus the explicit
-resolution behavior for basename-recorded paths.
+resolution behavior for basename-recorded paths: the first existing candidate
+by path precedence wins, so a stale intended input is never masked by a
+different file that happens to carry the old hash.
 """
 
 import json
@@ -143,6 +145,20 @@ def test_missing_recorded_artifact_is_missing(tmp_path: Path):
             "invalid sha256",
         ),
         (
+            # 64 hex characters followed by trailing junk: a prefix match would
+            # accept this, so the digest check must be a full match.
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "sources": [
+                        {"kind": "spec", "path": "srs.md", "sha256": "a" * 64 + "!"}
+                    ],
+                    "contracts": [],
+                }
+            ),
+            "invalid sha256",
+        ),
+        (
             json.dumps({"schema_version": "99", "sources": [], "contracts": []}),
             "unsupported schema_version",
         ),
@@ -170,6 +186,48 @@ def test_base_dir_resolves_basenames_when_manifest_moved(tmp_path: Path):
   assert report.status == STATUS_FRESH
 
 
+def test_base_dir_is_authoritative_for_sources(tmp_path: Path):
+  # The generation directory still holds a matching srs.md, so a hash-preferring
+  # resolver would report fresh. --base-dir must win and surface the real drift.
+  out = _generate(tmp_path)
+  inputs = tmp_path / "inputs"
+  inputs.mkdir()
+  (inputs / "srs.md").write_text(
+      SRS + "\n- FR-9: Users can reconcile counts.\n", encoding="utf-8"
+  )
+  (inputs / "design.md").write_text(DESIGN, encoding="utf-8")
+
+  report = check_freshness(out / "contract-manifest.json", base_dir=inputs)
+
+  assert report.status == STATUS_STALE
+  source = next(check for check in report.checks if check.recorded_path == "srs.md")
+  assert source.status == STATUS_STALE
+  assert source.resolved_path == str((inputs / "srs.md").resolve())
+  design = next(check for check in report.checks if check.recorded_path == "design.md")
+  assert design.ok
+
+
+def test_base_dir_does_not_relocate_contracts(tmp_path: Path):
+  # Contracts are written beside the manifest. A shadow copy under --base-dir
+  # must not be consulted, even when it still carries the recorded bytes.
+  out = _generate(tmp_path)
+  inputs = tmp_path / "inputs"
+  inputs.mkdir()
+  (inputs / "srs.md").write_text(SRS, encoding="utf-8")
+  (inputs / "design.md").write_text(DESIGN, encoding="utf-8")
+  shutil.copyfile(out / "AGENTS.md", inputs / "AGENTS.md")
+  (out / "AGENTS.md").write_text(
+      (out / "AGENTS.md").read_text(encoding="utf-8") + "\nHand edit.\n",
+      encoding="utf-8",
+  )
+
+  report = check_freshness(out / "contract-manifest.json", base_dir=inputs)
+
+  assert report.status == STATUS_STALE
+  contract = next(check for check in report.checks if check.kind == "contract")
+  assert contract.resolved_path == str((out / "AGENTS.md").resolve())
+
+
 def test_basename_sources_resolve_beside_generation_not_manifest_dir(tmp_path: Path):
   # Generation writes the manifest into out/ while reading sources from tmp_path/,
   # so a bare "srs.md" must be found in tmp_path/ without any --base-dir.
@@ -182,16 +240,24 @@ def test_basename_sources_resolve_beside_generation_not_manifest_dir(tmp_path: P
   assert source.resolved_path == str((tmp_path / "srs.md").resolve())
 
 
-def test_ambiguous_basename_prefers_hash_matching_candidate(tmp_path: Path):
+def test_stale_source_is_not_masked_by_matching_shadow(tmp_path: Path):
+  # out/ sits inside tmp_path, so the manifest's parent-parent candidate
+  # (tmp_path/srs.md) is the intended source. A shadow beside the manifest still
+  # holds the recorded bytes; the gate must report the intended source as stale.
   out = _generate(tmp_path)
-  # A stray, different srs.md sits beside the manifest to force ambiguity.
-  (out / "srs.md").write_text("# Unrelated\n", encoding="utf-8")
+  shutil.copyfile(tmp_path / "srs.md", out / "srs.md")
+  (tmp_path / "srs.md").write_text(
+      SRS + "\n- FR-7: Users can merge duplicate stock rows.\n", encoding="utf-8"
+  )
 
   report = check_freshness(out / "contract-manifest.json")
 
-  assert report.status == STATUS_FRESH
+  assert report.status == STATUS_STALE
   source = next(check for check in report.checks if check.recorded_path == "srs.md")
+  assert source.status == STATUS_STALE
   assert source.resolved_path == str((tmp_path / "srs.md").resolve())
+  # The contract output itself is untouched.
+  assert all(check.ok for check in report.checks if check.kind == "contract")
 
 
 def test_explicit_source_override_resolves_specific_entry(tmp_path: Path):

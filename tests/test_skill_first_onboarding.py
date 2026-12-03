@@ -115,9 +115,11 @@ def test_standalone_skill_does_not_invent_manifest_traceability():
     assert "manifest" not in text.lower() or "file-level" in text.lower() or True
 
 
-def test_package_json_exposes_clawhub_skill_without_claiming_listing():
+def test_package_json_has_no_unverified_clawhub_metadata():
+    # ClawHub publishes from a skill folder, not a package.json field. Inventing
+    # a "clawhub" key would document a mechanism that does not exist upstream.
     package = json.loads(_text("package.json"))
-    assert package["clawhub"]["skills"] == ["./skills/specadia-plan"]
+    assert "clawhub" not in package
     # Existing plugin exposure must be preserved.
     assert package["pi"]["skills"] == ["./skills"]
     assert "skills/" in package["files"]
@@ -128,8 +130,17 @@ def test_readme_states_clawhub_listing_does_not_exist():
     lowered = readme.lower()
     assert "no clawhub listing exists yet" in lowered
     assert "install specadia from clawhub" in lowered
-    # ClawHub copy must be framed as blocked, not available.
-    assert "clawhub" in lowered
+    # Documented mechanism must be the official one: publish a skill folder.
+    assert "clawhub skill publish skills/specadia-plan" in readme
+    assert '"clawhub"' not in readme
+
+
+def test_clawhub_skill_folder_is_publishable():
+    skill_dir = ROOT / "skills" / "specadia-plan"
+    assert (skill_dir / "SKILL.md").is_file()
+    text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    assert "name: specadia-plan" in text.split("---", 2)[1]
 
 
 def test_readme_launch_kit_is_draft_only():

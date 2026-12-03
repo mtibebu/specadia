@@ -133,8 +133,10 @@ Example CI step:
 ```
 
 Because generated manifests record bare basenames (so sharing one never leaks your checkout path),
-`verify` also finds sources beside the *generation* directory, not just beside the manifest. When
-the layout is unusual, resolve it explicitly rather than guessing:
+`verify` resolves each source at the first existing path in a fixed order: the generation directory,
+then the manifest's directory, then the working directory. It reports that first match honestly —
+a stale intended source is stale even if some other copy still has the old bytes. Contracts always
+resolve beside the manifest. When the layout is unusual, be explicit instead of relying on order:
 
 ```bash
 specadia-contract verify shared/contract-manifest.json --base-dir path/to/inputs
@@ -310,22 +312,30 @@ pi install git:github.com/mtibebu/specadia
 
 ## ClawHub
 
-ClawHub is an OpenClaw skill registry. Specadia's skill is *packaged* for it — `package.json`
-already exposes `skills/` with the `specadia-plan` entry point, and the skill is self-contained
-(`SKILL.md` plus no bundled code) — but **no ClawHub listing exists yet**. Do not tell users to
-"install Specadia from ClawHub" until a maintainer has published it.
+ClawHub is the public registry for OpenClaw skills and plugins. Its skill publish flow takes a
+local folder that contains `SKILL.md`:
+
+```bash
+clawhub skill publish skills/specadia-plan --slug specadia-plan --name "Specadia Plan"
+```
+
+Specadia has such a folder: [`skills/specadia-plan/`](skills/specadia-plan/), a self-contained
+`SKILL.md` with no bundled code. It needs no extra package metadata. No ClawHub listing exists yet,
+so do not say "install Specadia from ClawHub" until a maintainer has published one.
 
 What is ready today:
 
-- the skill directory and its `package.json` `files`/`pi.skills` entries;
+- the publishable `skills/specadia-plan/` folder (the layout `clawhub skill publish` expects);
 - an executable-independent skill that resolves `specadia-contract` on `PATH` and prints a clear
-  install hint when it is absent.
+  install hint when it is absent. It is also exposed to other harnesses through the existing
+  `package.json` `files` and `pi.skills` entries, which are unrelated to ClawHub.
 
 What still blocks a real listing (maintainer actions, not part of the code change):
 
 1. Publish a release that contains `verify`, so the skill's CI guidance matches the wheel.
-2. Create the ClawHub publisher/listing for the skill and pin a released version.
-3. Verify `clawhub` install from a clean machine, then add the install line to the table above.
+2. Run `clawhub login` and publish `skills/specadia-plan` with a pinned `--version`.
+3. Verify `openclaw skills install` from a clean machine, then add the install line to the table
+   above.
 
 Launch copy and a feedback checklist live in
 [`docs/launch/skill-first-launch.md`](docs/launch/skill-first-launch.md). They are drafts for

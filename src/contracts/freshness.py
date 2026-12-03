@@ -22,15 +22,25 @@ Paths recorded by the generator are deliberately reduced to basenames so that
 manifests shared with coding agents never leak local checkout layouts. A bare
 recorded path is therefore *not* reliably relative to the manifest directory:
 the generator runs with the inputs in one directory and writes the manifest to
-another. Resolution order is:
+another. Resolution is per artifact kind, and the first *existing* candidate wins
+by path precedence. A later candidate whose hash happens to match is never
+chosen over an earlier one, because doing so would report a stale intended input
+as fresh whenever an unrelated shadow copy happens to carry the old bytes.
+
+Sources resolve in this order:
 
 1. an explicit ``--source RECORDED=REAL_PATH`` override;
-2. ``--base-dir`` when supplied;
-3. the manifest's own directory, then its parent, then the working directory.
+2. ``--base-dir`` when supplied, which is authoritative: no other directory is
+   consulted for sources;
+3. the manifest's parent directory's parent (the usual generation directory),
+   then the manifest's own directory, then the working directory.
 
-Among candidates that exist, the one whose hash matches the manifest wins, so
-selecting a candidate is verification rather than a guess. If none match, the
-first existing candidate is reported as ``stale``.
+Contracts are always resolved beside the manifest, because ``generate`` writes
+them there. ``--base-dir`` deliberately does not relocate contracts; use
+``--source BASENAME=REAL_PATH`` if a contract was moved.
+
+If the selected candidate's hash does not match, the artifact is ``stale`` even
+if another candidate elsewhere still holds the recorded bytes.
 """
 
 from __future__ import annotations
@@ -57,7 +67,7 @@ EXIT_CODES = {
     STATUS_MALFORMED: 4,
 }
 
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
@@ -171,23 +181,29 @@ def _split_override(value: str) -> tuple[str, str]:
 
 
 def _candidates(
+    kind: str,
     recorded: str,
     manifest: Path,
     base_dir: Path | None,
     overrides: dict[str, Path],
 ) -> list[Path]:
-  """Return ordered candidate locations for one recorded path."""
+  """Return ordered candidate locations for one recorded path.
+
+  The list is precedence-ordered. Callers select the first candidate that
+  exists; they must not search later candidates for a hash match.
+  """
   if recorded in overrides:
     return [overrides[recorded]]
   recorded_path = Path(recorded)
   if recorded_path.is_absolute():
     return [recorded_path]
-  roots = [
-      *([base_dir] if base_dir else []),
-      manifest.parent,
-      manifest.parent.parent,
-      Path.cwd(),
-  ]
+  if kind == "contract":
+    # Contracts are written beside the manifest by design.
+    return [(manifest.parent / recorded_path).resolve()]
+  if base_dir is not None:
+    # An explicit base directory is the authoritative source location.
+    return [(base_dir / recorded_path).resolve()]
+  roots = [manifest.parent.parent, manifest.parent, Path.cwd()]
   seen: list[Path] = []
   for root in roots:
     candidate = (Path(root) / recorded_path).resolve()
@@ -225,7 +241,7 @@ def _entries(
     if not isinstance(recorded, str) or not recorded:
       problems.append(f"{key}[{index}] is missing a non-empty 'path'")
       continue
-    if not isinstance(digest, str) or not _SHA256.match(digest.lower()):
+    if not isinstance(digest, str) or not _SHA256.fullmatch(digest.lower()):
       problems.append(f"{key}[{index}] '{recorded}' has an invalid sha256")
       continue
     if kind == "source" and not isinstance(entry.get("kind"), str):
@@ -248,9 +264,10 @@ def check_freshness(
 
   Args:
     manifest_path: Path to ``contract-manifest.json``.
-    base_dir: Directory used to resolve relative recorded paths. Defaults to
-      the manifest's own directory. Recorded paths may be bare basenames, so
-      pass this explicitly when contracts were generated elsewhere.
+    base_dir: Authoritative directory for resolving recorded *sources*. It does
+      not relocate contracts, which always resolve beside the manifest. Recorded
+      paths may be bare basenames, so pass this explicitly when sources live
+      somewhere other than the generation directory.
     overrides: ``RECORDED=REAL_PATH`` pairs that resolve specific entries
       regardless of ``base_dir``.
   """
@@ -329,8 +346,8 @@ def _check_entry(
     base_dir: Path | None,
     overrides: dict[str, Path],
 ) -> ArtifactCheck:
-  """Resolve one entry and compare its hash, preferring a matching candidate."""
-  candidates = _candidates(recorded, manifest, base_dir, overrides)
+  """Resolve one entry by path precedence and compare its hash."""
+  candidates = _candidates(kind, recorded, manifest, base_dir, overrides)
   existing = [path for path in candidates if path.is_file()]
   if not existing:
     return ArtifactCheck(
@@ -342,24 +359,13 @@ def _check_entry(
         status=STATUS_MISSING,
     )
 
-  hashes = [(path, _sha256_file(path)) for path in existing]
-  for path, actual in hashes:
-    if actual == expected:
-      return ArtifactCheck(
-          kind=kind,
-          recorded_path=recorded,
-          resolved_path=str(path),
-          expected_sha256=expected,
-          actual_sha256=actual,
-          status=STATUS_FRESH,
-      )
-
-  path, actual = hashes[0]
+  path = existing[0]
+  actual = _sha256_file(path)
   return ArtifactCheck(
       kind=kind,
       recorded_path=recorded,
       resolved_path=str(path),
       expected_sha256=expected,
       actual_sha256=actual,
-      status=STATUS_STALE,
+      status=STATUS_FRESH if actual == expected else STATUS_STALE,
   )
