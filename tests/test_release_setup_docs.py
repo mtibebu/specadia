@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_VERSION = "0.2.7"
+EXPECTED_VERSION = "0.3.1"
 
 
 def _read(*parts):
@@ -67,7 +67,7 @@ def test_no_test_only_flow_before_build_twine():
   assert "uv run python -m build" in claude
 
 
-def test_version_surfaces_are_0_2_7():
+def test_version_surfaces_are_0_3_1():
   with (ROOT / "pyproject.toml").open("rb") as fh:
     assert tomllib.load(fh)["project"]["version"] == EXPECTED_VERSION
 
