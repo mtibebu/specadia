@@ -12,6 +12,7 @@ from specadia._constants import DEFAULT_MODEL_NAME
 
 from .generator import ContractGenerator
 from .context import inspect_repository
+from .freshness import check_freshness
 from .models import Harness
 from .session_store import SessionStore
 from .workflow import ApprovalAction
@@ -25,7 +26,13 @@ app = typer.Typer(help="Generate coding-agent contracts from READ-MAS requiremen
 
 DEFAULT_SESSIONS_DIR = Path(".specadia/sessions")
 
-__all__ = ["app", "generate_contract", "generate_from_intent", "list_runs"]
+__all__ = [
+    "app",
+    "generate_contract",
+    "generate_from_intent",
+    "list_runs",
+    "verify_contract_sources",
+]
 
 
 def _session_store(root: Path) -> SessionStore:
@@ -346,6 +353,60 @@ def list_runs(
     return
   for run in runs:
     print(f"{run.run_id}\t{run.status}\t{run.stage}\t{run.updated_at}")
+
+
+@app.command("verify")
+def verify_contract_sources(
+    manifest: Path = typer.Argument(
+        ...,
+        exists=False,
+        dir_okay=False,
+        readable=True,
+        resolve_path=False,
+        help="Path to a generated contract-manifest.json.",
+    ),
+    base_dir: Optional[Path] = typer.Option(
+        None,
+        "--base-dir",
+        file_okay=False,
+        help=(
+            "Directory used to resolve relative manifest paths. Without it, "
+            "verify searches the manifest's directory, its parent, and the "
+            "working directory, preferring the candidate whose hash matches."
+        ),
+    ),
+    source: list[str] = typer.Option(
+        [],
+        "--source",
+        help=(
+            "Explicit RECORDED_PATH=REAL_PATH mapping, repeatable. Use when the "
+            "recorded basename does not resolve against --base-dir."
+        ),
+    ),
+    as_json: bool = typer.Option(
+        False,
+        "--json",
+        help="Emit a machine-readable report for CI.",
+    ),
+):
+  """Verify generated contracts still match their recorded sources and hashes.
+
+  Exits 0 when every recorded artifact matches, 1 when any artifact is stale,
+  3 when the manifest or a recorded artifact is missing, and 4 when the
+  manifest is malformed.
+  """
+  try:
+    report = check_freshness(manifest, base_dir=base_dir, overrides=source)
+  except ValueError as error:
+    typer.secho(f"Error: {error}", fg=typer.colors.RED, err=True)
+    raise typer.Exit(2) from error
+
+  if as_json:
+    typer.echo(json.dumps(report.to_dict(), indent=2))
+  else:
+    for line in report.to_lines():
+      typer.echo(line)
+  raise typer.Exit(report.exit_code)
 
 
 if __name__ == "__main__":
