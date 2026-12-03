@@ -5,18 +5,87 @@ description: Convert approved requirements and design artifacts into a traceable
 
 # Specadia Contract Handoff
 
-1. Verify `specadia` is available.
-2. Resolve the approved requirements path and optional design path, then choose a generation path:
-   - Approved SRS/design artifacts: use the canonical `specadia-contract generate`.
-   - Only raw intent and a full agent-capable install: use `specadia-contract from-intent`
-     (human-in-the-loop intent-to-SRS/design-to-contract; requires the optional
-     `specadia[full]` dependency).
-   - No full agent capability or a noninteractive session: request the approved READ-MAS
-     SRS/design artifacts, or explain the `specadia[full]` install / interactive prerequisite.
-   Specadia can generate SRS and design documents; it is not limited to existing READ-MAS artifacts.
-3. Run `specadia-contract generate "<requirements-path>" --harness codex`, adding
-   `--design "<design-path>"` when supplied. (`specadia contract` is a retained alias.)
-4. Preserve existing outputs. Add `--force` only with explicit authorization.
-5. Report the generated `AGENTS.md` and manifest paths and surface validation failures unchanged.
-6. Treat the output as a reviewed handoff artifact, not permission to start implementation.
-7. Quote user-provided paths as shell arguments and never evaluate them as shell code.
+## 1. Confirm the tool exists
+
+Run:
+
+```bash
+specadia-contract --version
+```
+
+The executable is `specadia-contract`. Do not invoke `specadia contract` unless
+`specadia-contract` is genuinely absent — the latter is a retained alias. Do not
+assume `import specadia` works: the tool may be installed in an isolated
+environment or via `uvx`.
+
+If the command is missing, stop and tell the user exactly one install hint:
+
+```
+Specadia is not installed. Install it with: uv tool install specadia
+(or: python -m pip install specadia)
+```
+
+Do not attempt to install it yourself.
+
+## 2. Resolve inputs
+
+Identify an approved **requirements** Markdown file and, optionally, a
+**design** Markdown file. Prefer paths the user supplied. Do not invent,
+summarize, or rewrite them.
+
+If the user has only a product idea and no approved artifacts, offer
+`specadia-contract from-intent` only when the `specadia[full]` extras and an
+interactive, model-backed session are both available; otherwise ask for the
+approved SRS/design. Never fabricate requirement IDs — traceability depends on
+IDs the documents already carry (`FR-*`, `NFR-*`, `REQ-*`, `AC-*`).
+
+## 3. Choose the harness deliberately
+
+This plugin targets Codex, so the default is `--harness codex` → `AGENTS.md`.
+
+Switch only if the user says otherwise:
+
+| Situation | Flag | File produced |
+|---|---|---|
+| Codex, or the repo already has `AGENTS.md` | `--harness codex` | `AGENTS.md` |
+| Claude Code, or the repo already has `CLAUDE.md` | `--harness claude` | `CLAUDE.md` |
+| Another/unknown harness, or a neutral handoff | `--harness generic` | `AGENT_CONTRACT.md` |
+
+State the choice in one line before running anything. Never emit all three by
+default.
+
+## 4. Check before writing
+
+If a matching file already exists at the repository root, stop and ask the user
+whether to merge the generated instructions, keep both, or pick another harness
+or output directory. Do **not** pass `--force` and do **not** copy over an
+existing file without explicit permission.
+
+## 5. Generate
+
+Prefer a dedicated output directory so nothing is silently moved into place:
+
+```bash
+specadia-contract generate "<requirements-path>" \
+  --design "<design-path>" \
+  --harness codex \
+  --output-dir .specadia/contracts
+```
+
+Omit `--design` when the user supplied none. Quote every path.
+
+## 6. Verify and report
+
+Optionally confirm the artifacts still match their recorded sources:
+
+```bash
+specadia-contract verify .specadia/contracts/contract-manifest.json
+```
+
+Exit codes: `0` fresh, `1` stale, `3` missing artifact, `4` malformed manifest.
+If `verify` is unavailable in the installed version, say so and skip it.
+
+Report the harness chosen and why, the exact files written, a short excerpt
+proving requirement IDs were preserved, and any validation or verify failure
+unchanged. Then stop: the contract is a reviewed handoff artifact, not
+permission to start implementing.

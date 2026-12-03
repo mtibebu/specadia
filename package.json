@@ -1,7 +1,7 @@
 {
   "name": "specadia-agent-plugins",
   "version": "0.2.7",
-  "description": "Thin coding-agent adapters for the Specadia planning engine",
+  "description": "Thin coding-agent adapters and a skill-first onboarding path for the Specadia planning engine",
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
@@ -19,6 +19,11 @@
     ],
     "skills": [
       "./skills"
+    ]
+  },
+  "clawhub": {
+    "skills": [
+      "./skills/specadia-plan"
     ]
   }
 }
