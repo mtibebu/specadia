@@ -380,8 +380,9 @@ def verify_contract_sources(
         [],
         "--source",
         help=(
-            "Explicit RECORDED_PATH=REAL_PATH mapping, repeatable. Use when the "
-            "recorded basename does not resolve against --base-dir."
+            "Explicit RECORDED_PATH=REAL_PATH mapping, repeatable, for sources "
+            "or a relocated contract. Use when the recorded basename does not "
+            "resolve at its expected location."
         ),
     ),
     as_json: bool = typer.Option(

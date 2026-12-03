@@ -29,15 +29,18 @@ as fresh whenever an unrelated shadow copy happens to carry the old bytes.
 
 Sources resolve in this order:
 
-1. an explicit ``--source RECORDED=REAL_PATH`` override;
+1. an explicit ``--source RECORDED=REAL_PATH`` override (applies to sources
+   and contracts);
 2. ``--base-dir`` when supplied, which is authoritative: no other directory is
    consulted for sources;
-3. the manifest's parent directory's parent (the usual generation directory),
-   then the manifest's own directory, then the working directory.
+3. otherwise the manifest directory's parent, then the manifest directory
+   itself, then the working directory. The first two cover the common layouts
+   where ``generate`` writes ``<inputs>/<out>/contract-manifest.json`` or runs
+   from the inputs directory.
 
-Contracts are always resolved beside the manifest, because ``generate`` writes
-them there. ``--base-dir`` deliberately does not relocate contracts; use
-``--source BASENAME=REAL_PATH`` if a contract was moved.
+Absent an override, contracts resolve only beside the manifest, because
+``generate`` writes them there. ``--base-dir`` deliberately does not relocate
+contracts; use ``--source BASENAME=REAL_PATH`` if a contract was moved.
 
 If the selected candidate's hash does not match, the artifact is ``stale`` even
 if another candidate elsewhere still holds the recorded bytes.
