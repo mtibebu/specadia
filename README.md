@@ -337,10 +337,6 @@ What still blocks a real listing (maintainer actions, not part of the code chang
 3. Verify `openclaw skills install` from a clean machine, then add the install line to the table
    above.
 
-Launch copy and a feedback checklist live in
-[`docs/launch/skill-first-launch.md`](docs/launch/skill-first-launch.md). They are drafts for
-maintainers; nothing has been posted or sent.
-
 ## Development
 
 Prefer uv so every command runs against the same managed interpreter with the

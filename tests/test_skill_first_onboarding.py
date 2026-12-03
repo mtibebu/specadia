@@ -143,13 +143,6 @@ def test_clawhub_skill_folder_is_publishable():
     assert "name: specadia-plan" in text.split("---", 2)[1]
 
 
-def test_readme_launch_kit_is_draft_only():
-    launch = _text("docs/launch/skill-first-launch.md")
-    lowered = launch.lower()
-    assert "draft only" in lowered
-    assert "nothing here has been posted" in lowered
-
-
 def test_readme_proof_matches_checked_in_files():
     """The README's traceability example must be literally true of the demo files."""
     demo = ROOT / "examples" / "bookmark-buddy"
