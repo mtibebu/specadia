@@ -144,9 +144,9 @@ specadia-contract verify contracts/contract-manifest.json \
   --source requirements.md=docs/requirements.md
 ```
 
-> `verify` ships with the source checkout today. The published 0.2.7 wheel predates it, so pin the
-> version you actually test: `uvx --from specadia specadia-contract verify ...` once a release
-> includes it, or run it from this checkout with `uv run specadia-contract verify ...` now.
+> `verify` requires Specadia 0.3.1 or later. To use the release, run
+> `uvx --from specadia==0.3.1 specadia-contract verify ...`. From a source checkout,
+> use `uv run specadia-contract verify ...`.
 
 ## Install
 

@@ -183,4 +183,4 @@ def test_readme_does_not_claim_requirement_level_manifest():
 
 def test_readme_scopes_verify_to_source_checkout():
     readme = _text("README.md")
-    assert "The published 0.2.7 wheel predates it" in readme
+    assert "verify` requires Specadia 0.3.1 or later" in readme
