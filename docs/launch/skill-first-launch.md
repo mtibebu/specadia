@@ -58,7 +58,7 @@ Release (Main):
 - [ ] Confirm `uvx --from specadia specadia-contract verify --help` works on the *published* wheel.
 - [ ] Publish the skill folder with `clawhub skill publish skills/specadia-plan`, then re-test
       `openclaw skills install` on a clean machine.
-- [ ] Only then move the ClawHub row into the README install table.
+- [ ] Only then add a ClawHub row to the README install table.
 
 ## Feedback checklist (what to ask early users)
 
