@@ -8,6 +8,7 @@ from specadia._contracts.models import ContractBundle, Harness
 
 for _module in (
     "context",
+    "freshness",
     "generator",
     "models",
     "requirement_ids",

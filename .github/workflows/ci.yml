@@ -31,6 +31,7 @@ jobs:
           tests/contracts/test_traceability.py
           tests/contracts/test_validation.py
           tests/contracts/test_from_intent_optional_deps.py
+          tests/contracts/test_freshness.py
       - run: python -m compileall -q src/specadia src/contracts src/diagnostics
 
   full-tests:
@@ -93,6 +94,21 @@ jobs:
             echo "generated artifacts exposed an absolute build path" >&2
             exit 1
           fi
+      - name: Verify fresh then stale contract gate
+        run: |
+          gate_dir=$(mktemp -d)
+          printf '# Inventory Requirements\n\n## REQ-001\nThe system shall record inventory transfers.\n' > "${gate_dir}/requirements.md"
+          /tmp/specadia-core/bin/specadia-contract generate "${gate_dir}/requirements.md" --harness codex --output-dir "${gate_dir}/contracts"
+          /tmp/specadia-core/bin/specadia-contract verify "${gate_dir}/contracts/contract-manifest.json" --json
+          printf '\n## REQ-002\nThe system shall report balances.\n' >> "${gate_dir}/requirements.md"
+          set +e
+          /tmp/specadia-core/bin/specadia-contract verify "${gate_dir}/contracts/contract-manifest.json"
+          status=$?
+          set -e
+          test "${status}" -eq 1 || {
+            echo "expected exit 1 (stale) after editing a source, got ${status}" >&2
+            exit 1
+          }
       - name: Test clean full wheel and dependencies
         run: |
           wheel=$(find dist -name '*.whl' -print -quit)

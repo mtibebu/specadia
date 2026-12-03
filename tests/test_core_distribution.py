@@ -50,3 +50,23 @@ def test_contract_cli_and_pipeline_import_without_google_adk():
       text=True,
   )
   assert probe.returncode == 0, probe.stderr
+
+
+def test_freshness_module_is_dependency_free():
+  """The freshness gate must work in the core wheel, with no optional imports."""
+  import ast
+  from pathlib import Path
+
+  from specadia.contracts.freshness import check_freshness
+
+  assert callable(check_freshness)
+  source = (Path(__file__).resolve().parent.parent / "src" / "contracts" / "freshness.py").read_text(
+      encoding="utf-8"
+  )
+  imported: set[str] = set()
+  for node in ast.walk(ast.parse(source)):
+    if isinstance(node, ast.Import):
+      imported.update(alias.name.partition(".")[0] for alias in node.names)
+    elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+      imported.add(node.module.partition(".")[0])
+  assert imported <= {"__future__", "hashlib", "json", "re", "dataclasses", "pathlib"}, imported
