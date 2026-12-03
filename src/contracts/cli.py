@@ -370,9 +370,10 @@ def verify_contract_sources(
         "--base-dir",
         file_okay=False,
         help=(
-            "Directory used to resolve relative manifest paths. Without it, "
-            "verify searches the manifest's directory, its parent, and the "
-            "working directory, preferring the candidate whose hash matches."
+            "Authoritative directory for resolving recorded sources. Contracts "
+            "always resolve beside the manifest. Without it, sources are found "
+            "in the generation directory, the manifest's directory, then the "
+            "working directory."
         ),
     ),
     source: list[str] = typer.Option(
