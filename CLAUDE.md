@@ -39,6 +39,10 @@ python -m pip install -e ".[full,test,dev]"            # all private/legacy impl
 specadia contract requirements.md --design design.md --harness codex
 specadia-contract generate requirements.md --design design.md --harness claude
 
+# Verify a generated contract still matches its sources and manifest
+# exit 0 fresh, 1 stale, 3 missing artifact, 4 malformed manifest
+specadia-contract verify .specadia/contracts/contract-manifest.json
+
 # Verify the local core environment
 specadia doctor --no-network --json
 specadia-doctor --no-network --json

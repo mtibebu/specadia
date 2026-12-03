@@ -30,6 +30,18 @@ resolve any installed patch of that minor.
 Keep the public Python distribution dependency-light and under the `specadia` namespace. Harness
 adapters should remain thin: shared contract behavior belongs in the Python engine.
 
+When changing generation or the manifest schema, keep `specadia-contract verify` in sync. It
+re-hashes every recorded source and contract and must keep distinguishing four states with stable
+exit codes (`0` fresh, `1` stale, `3` missing, `4` malformed). Add or update tests under
+`tests/contracts/test_freshness.py`; the CI `distribution` job also exercises the gate on a built
+wheel.
+
+Skills are the primary onboarding path. Keep `skills/specadia-plan/SKILL.md` and every
+`plugins/*/specadia/skills/specadia-plan/SKILL.md` aligned: name the real `specadia-contract`
+executable, give exactly one install hint, state the harness choice deliberately, and never
+overwrite an existing `AGENTS.md`/`CLAUDE.md` without permission. `tests/test_skill_first_onboarding.py`
+enforces this.
+
 Before opening a pull request, run the relevant tests and describe the input-to-output behavior
 that changed. Do not include credentials, generated run logs, local indexes, or environment files.
 

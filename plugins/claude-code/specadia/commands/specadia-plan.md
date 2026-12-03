@@ -8,16 +8,34 @@ Create a Claude implementation contract from these approved artifacts:
 
 $ARGUMENTS
 
-1. Verify `specadia` is available.
-2. Treat the first path as requirements and the optional second path as design. If no paths were
-   provided, choose a generation path:
-   - Approved SRS/design artifacts: use the canonical `specadia-contract generate`.
-   - Only raw intent and a full agent-capable install: use `specadia-contract from-intent`
-     (human-in-the-loop intent-to-SRS/design-to-contract; requires `specadia[full]`).
-   - No full agent capability or a noninteractive session: request the approved READ-MAS
-     SRS/design artifacts, or explain the `specadia[full]` install / interactive prerequisite.
-   Specadia can generate SRS and design documents; it is not limited to existing READ-MAS artifacts.
-3. Run `specadia-contract generate` with `--harness claude` and add `--design` only when supplied.
-   (`specadia contract` is a retained alias.)
-4. Do not add `--force` without explicit authorization.
-5. Report generated contract and manifest paths. Do not begin implementation unless separately asked.
+1. Confirm the tool exists: run `specadia-contract --version`. The executable is
+   `specadia-contract`; `specadia contract` is only a retained alias. If it is
+   missing, stop and print exactly one hint:
+   `Specadia is not installed. Install it with: uv tool install specadia (or: python -m pip install specadia)`.
+2. Treat the first path as requirements and the optional second path as design.
+   If no paths were provided, offer `specadia-contract from-intent` only when the
+   `specadia[full]` extras and an interactive, model-backed session are both
+   available; otherwise ask for the approved SRS/design. Never fabricate
+   requirement IDs.
+3. Choose the harness deliberately. This command targets Claude Code, so use
+   `--harness claude` → `CLAUDE.md`. Switch to `--harness codex` (`AGENTS.md`) or
+   `--harness generic` (`AGENT_CONTRACT.md`) only if the user asks or clearly uses
+   that harness. State the choice in one line. Never emit all three by default.
+4. Before writing, check the destination. If a `CLAUDE.md` already exists at the
+   repository root, stop and ask whether to merge, keep both, or use another
+   output directory. Do **not** pass `--force` and do **not** copy over an
+   existing file without explicit permission.
+5. Generate into a dedicated directory, quoting every path:
+
+   ```bash
+   specadia-contract generate "<requirements-path>" --design "<design-path>" \
+     --harness claude --output-dir .specadia/contracts
+   ```
+
+   Omit `--design` when no design path was supplied.
+6. Optionally run `specadia-contract verify .specadia/contracts/contract-manifest.json`
+   (`0` fresh, `1` stale, `3` missing, `4` malformed). If `verify` is unavailable
+   in the installed version, say so and skip it.
+7. Report the harness chosen and why, the exact files written, a short excerpt
+   proving requirement IDs were preserved, and any validation failure unchanged.
+   Do not begin implementation unless separately asked.

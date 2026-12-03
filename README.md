@@ -12,18 +12,139 @@ Specadia does not start an implementation agent and does not claim that generate
 the design. It prepares the handoff: harness instructions, source hashes, and requirement-level
 traceability that reviewers can inspect before implementation begins.
 
-## What it produces
+## Start with the skill
 
-Given an SRS Markdown file and an optional design Markdown file, Specadia emits:
+The quickest way to use Specadia is to give a coding agent the skill, not to memorize CLI flags.
+The skill teaches the agent to pick the right harness file, keep every requirement ID intact, and
+refuse to clobber instructions a repository already owns.
 
-- `AGENTS.md` for Codex;
-- `CLAUDE.md` for Claude Code;
-- `AGENT_CONTRACT.md` for a generic coding harness;
-- `contract-manifest.json` with source and output SHA-256 hashes.
+| Harness | Install | Then ask for |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add https://github.com/mtibebu/specadia.git` then `claude plugin install specadia@specadia --scope user` | `/specadia:specadia-plan <requirements> [design]` |
+| Codex | `codex plugin marketplace add https://github.com/mtibebu/specadia.git` then `codex plugin add specadia@personal` | `$specadia-plan` |
+| Cline, Cursor, Kimi, Grok | copy or link `plugins/<harness>/specadia/skills/specadia-plan/` into that harness's skills directory | `specadia-plan` |
+| Anything else | use the standalone skill at [`skills/specadia-plan/SKILL.md`](skills/specadia-plan/SKILL.md) | point the agent at an SRS and optional design |
 
-The repository also contains adapters for Claude Code, Codex, Cursor, Cline, Kimi, Grok, Devin,
-GitHub Copilot, Factory Droid, Qwen Code, OpenCode, Pi, and Antigravity. The Python CLI remains the
-canonical contract engine; adapters call or instruct that engine rather than duplicating it.
+The skill always drives the same executable, `specadia-contract`, and chooses the harness file
+deliberately:
+
+- **Codex** → `AGENTS.md`
+- **Claude Code** → `CLAUDE.md`
+- **Any other or unknown harness** → `AGENT_CONTRACT.md` (`--harness generic`)
+
+It never assumes the Python package is importable, never guesses a harness, and never overwrites
+an existing `AGENTS.md` or `CLAUDE.md` in your repository without asking first.
+
+## Quickstart (credential-free)
+
+No account, no model, no network service — only PyPI and two local Markdown files. This exact
+sequence is tested against the published `specadia` 0.2.7 in a clean `uv` environment.
+
+```bash
+# 1. Write an SRS with stable requirement IDs.
+cat > requirements.md <<'EOF'
+# Bookmark Buddy
+
+## Functional Requirements
+
+- FR-1: Users can save a bookmark with a URL, optional title, and tags.
+- FR-2: Users can list saved bookmarks and filter them by tag.
+EOF
+
+# 2. Install and run without touching a global environment.
+uvx --from specadia specadia-contract generate requirements.md \
+  --harness codex \
+  --output-dir contracts
+
+# 3. Inspect the handoff.
+cat contracts/AGENTS.md
+cat contracts/contract-manifest.json
+```
+
+`uv` is optional. The equivalent `pip` path is:
+
+```bash
+python -m pip install specadia
+specadia-contract generate requirements.md --harness codex --output-dir contracts
+```
+
+`generate` never modifies your sources and never edits a repository-root `AGENTS.md` or
+`CLAUDE.md`. It writes into `--output-dir` (default `.specadia/contracts`) and refuses to
+overwrite its own earlier output unless `--force` is passed. Review the result, then copy or merge
+it into your repository on purpose.
+
+## Proof: what traceability actually looks like
+
+Requirement-level traceability lives in the generated Markdown, not in the manifest. The manifest
+is file-level. Both are shown below from the checked-in
+[Bookmark Buddy demo](examples/bookmark-buddy/README.md), which is itself verified by tests.
+
+Requirement `FR-2` survives the conversion verbatim, so a reviewer can match it to the source:
+
+```bash
+$ grep -n 'FR-2' examples/bookmark-buddy/requirements.md examples/bookmark-buddy/contracts/AGENTS.md
+examples/bookmark-buddy/requirements.md:10:- FR-2: Users can list saved bookmarks and filter them by tag.
+examples/bookmark-buddy/contracts/AGENTS.md:19:- `FR-2`: Users can list saved bookmarks and filter them by tag.
+```
+
+The manifest separately records one SHA-256 per input and per output file — a digest you can
+recompute, not a requirement table:
+
+```json
+"contracts": [
+  {
+    "harness": "codex",
+    "path": "AGENTS.md",
+    "sha256": "72077b62874010459d1b29293609bfeff2732103b601d20e47c1494b218dd0a9"
+  }
+]
+```
+
+So the two claims are distinct and both checkable: *this requirement text is preserved* (Markdown)
+and *this exact artifact was produced from these exact inputs* (hashes). Specadia makes no
+requirement-level manifest claim.
+
+## Verify contracts in CI
+
+A manifest is only useful if you can tell when it has drifted. `specadia-contract verify` re-hashes
+every source and contract recorded in a manifest and exits with a status a CI job can act on.
+
+```bash
+specadia-contract verify contracts/contract-manifest.json
+```
+
+| Exit | Status | Meaning |
+|---|---|---|
+| `0` | `fresh` | Every recorded source and contract exists and matches its hash. |
+| `1` | `stale` | Files exist but a hash differs — an input changed or a contract was edited. |
+| `3` | `missing` | The manifest, or a recorded artifact, does not exist. |
+| `4` | `malformed` | The manifest is unreadable, not JSON, or not the documented shape. |
+
+Use `--json` for machine-readable output:
+
+```bash
+specadia-contract verify contracts/contract-manifest.json --json
+```
+
+Example CI step:
+
+```yaml
+- run: uvx --from specadia specadia-contract verify contracts/contract-manifest.json --json
+```
+
+Because generated manifests record bare basenames (so sharing one never leaks your checkout path),
+`verify` also finds sources beside the *generation* directory, not just beside the manifest. When
+the layout is unusual, resolve it explicitly rather than guessing:
+
+```bash
+specadia-contract verify shared/contract-manifest.json --base-dir path/to/inputs
+specadia-contract verify contracts/contract-manifest.json \
+  --source requirements.md=docs/requirements.md
+```
+
+> `verify` ships with the source checkout today. The published 0.2.7 wheel predates it, so pin the
+> version you actually test: `uvx --from specadia specadia-contract verify ...` once a release
+> includes it, or run it from this checkout with `uv run specadia-contract verify ...` now.
 
 ## Install
 
@@ -67,6 +188,19 @@ resolve any installed patch of that minor.
 The core wheel intentionally has no Google ADK dependency. It installs only deterministic
 contract generation and diagnostics. Produce or approve requirements and designs separately,
 then pass those files to Specadia.
+
+## What it produces
+
+Given an SRS Markdown file and an optional design Markdown file, Specadia emits:
+
+- `AGENTS.md` for Codex;
+- `CLAUDE.md` for Claude Code;
+- `AGENT_CONTRACT.md` for a generic coding harness;
+- `contract-manifest.json` with source and output SHA-256 hashes.
+
+The repository also contains adapters for Claude Code, Codex, Cursor, Cline, Kimi, Grok, Devin,
+GitHub Copilot, Factory Droid, Qwen Code, OpenCode, Pi, and Antigravity. The Python CLI remains the
+canonical contract engine; adapters call or instruct that engine rather than duplicating it.
 
 ## Generate from natural-language intent
 
@@ -174,6 +308,29 @@ qwen extensions install mtibebu/specadia:specadia
 pi install git:github.com/mtibebu/specadia
 ```
 
+## ClawHub
+
+ClawHub is an OpenClaw skill registry. Specadia's skill is *packaged* for it — `package.json`
+already exposes `skills/` with the `specadia-plan` entry point, and the skill is self-contained
+(`SKILL.md` plus no bundled code) — but **no ClawHub listing exists yet**. Do not tell users to
+"install Specadia from ClawHub" until a maintainer has published it.
+
+What is ready today:
+
+- the skill directory and its `package.json` `files`/`pi.skills` entries;
+- an executable-independent skill that resolves `specadia-contract` on `PATH` and prints a clear
+  install hint when it is absent.
+
+What still blocks a real listing (maintainer actions, not part of the code change):
+
+1. Publish a release that contains `verify`, so the skill's CI guidance matches the wheel.
+2. Create the ClawHub publisher/listing for the skill and pin a released version.
+3. Verify `clawhub` install from a clean machine, then add the install line to the table above.
+
+Launch copy and a feedback checklist live in
+[`docs/launch/skill-first-launch.md`](docs/launch/skill-first-launch.md). They are drafts for
+maintainers; nothing has been posted or sent.
+
 ## Development
 
 Prefer uv so every command runs against the same managed interpreter with the
@@ -196,7 +353,8 @@ The conventional venv equivalent is `python -m pip install -e ".[full,test,dev]"
 above is preferred and must include `build`/`twine` via `--all-extras`.
 
 CI tests Python 3.12 and 3.13, builds both distribution formats, checks wheel contents against an
-allowlist, and runs the installed core CLIs in an environment without Google ADK.
+allowlist, runs the installed core CLIs in an environment without Google ADK, and verifies that
+generated contracts stay fresh against their manifest.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and release-check instructions,
 [SECURITY.md](SECURITY.md) for private vulnerability reporting, and
